@@ -1,0 +1,113 @@
+{
+  "phase": "phase_1",
+  "title": "Wiring plugin, dokumentasi, dan instalasi",
+  "tasks": [
+    {
+      "agent": "implement",
+      "files": [
+        "extensions/jev-decision.ts",
+        "test/plugin.test.ts"
+      ],
+      "id": "TASK-006",
+      "size": "M",
+      "title": "Entry plugin: command /jev, hook input, status, persistensi",
+      "details": {
+        "contract": "Entry `extensions/jev-decision.ts` mengekspor `export default function jevDecision(pi: ExtensionAPI): void`. Hanya file ini yang boleh mengimpor `@earendil-works/pi-coding-agent` (tipe) dan `getSupportedThinkingLevels` dari `@earendil-works/pi-ai/models`. Command: `pi.registerCommand(\"jev\", { description, handler })` dengan argumen `on`, `off`, `status`; `on` menyalakan mode, menulis `pi.appendEntry(\"jev-decision\", { enabled: true })`, `ctx.ui.setStatus(\"jev\", \"Jev: on\")`, dan notify sukses; `off` mematikan mode, menulis appendEntry { enabled: false }, dan setStatus(\"jev\", null); `status` notify berisi \"Jev: on|off\", jenis transport (`classifier <provider>/<modelId>` atau `chat <model>`), dan pesan error konfigurasi bila ada, tanpa API key; argumen lain notify cara pakai. `session_start`: pulihkan enabled dari entri `custom` terakhir dengan customType \"jev-decision\" pada `ctx.sessionManager.getBranch()`, lalu resolveConfig sekali dengan `readProviderAuth` yang memakai `ctx.modelRegistry.getProviderAuth(provider)`; konfigurasi gagal tidak mematikan plugin, hanya status \"Jev: config?\" plus satu notice. Handler `input`: guard berurutan lalu continue bila belum aktif; `event.source === \"extension\"`; `event.text.trimStart().startsWith(\"/\")`; `event.streamingBehavior !== undefined`; `event.text.trim().length < 8`. Ambil kandidat lewat `reasoningLevels(getSupportedThinkingLevels(ctx.model))`; bila kosong, status \"Jev: no reasoning\" plus satu notice lalu continue. Lalu `decideBand({ text: event.text, config }, deps)` dengan deps.classify yang membungkus `ctx.modelRegistry.classify` memakai transport classifier; band null -> satu notice warning lalu continue; `pickLevel(band, levels)`; bila level sama dengan `pi.getThinkingLevel()` cukup update status; bila beda panggil `pi.setThinkingLevel(level)` lalu setStatus(`Jev → ${level}`). Handler selalu mengembalikan `{ action: \"continue\" }`, seluruh body dibungkus try/catch, semua akses `ctx.ui` dicek `ctx.hasUI`, dan setiap pesan error melewati redactSecret. Maksimal satu notice per sesi per jenis masalah.",
+        "goal": "Entry plugin yang menghubungkan command /jev, hook input, status bar, dan persistensi per sesi ke inti murni phase_0.",
+        "steps": [
+          "Tulis state modul (enabled, config, notice sudah tampil) dan helper pembaca state dari getBranch().",
+          "Tulis command /jev dengan tiga subperintah sesuai contract.",
+          "Tulis handler session_start untuk pemulihan state dan resolusi konfigurasi.",
+          "Tulis handler input berisi guard, keputusan, dan penerapan level.",
+          "Tulis test/plugin.test.ts dengan objek pi palsu yang merekam registerCommand/on/appendEntry/setThinkingLevel/getThinkingLevel: kasus mode off, slash command, source extension, streaming, teks pendek, classify error, level sama, level beda, model non-reasoning, dan pemulihan state dari session_start.",
+          "Jalankan `bun test test/plugin.test.ts && bunx tsc --noEmit`."
+        ],
+        "verify": "`bun test test/plugin.test.ts` lulus dan `bunx tsc --noEmit` bersih. Done when: sepuluh kasus test lulus, handler input tidak pernah mengembalikan transform/handled, dan tidak ada panggilan setThinkingLevel pada kasus guard."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:38:10Z"
+    },
+    {
+      "agent": "implement",
+      "files": [
+        "README.md",
+        ".env.example"
+      ],
+      "id": "TASK-007",
+      "pre_request": [
+        "TASK-006"
+      ],
+      "size": "S",
+      "title": "README dan contoh konfigurasi env",
+      "details": {
+        "contract": "README.md menjelaskan singkat: apa yang dilakukan plugin, tiga mode konfigurasi dengan contoh konkret (classifier `JEV_CLASSIFIER=typesafe/jev-latest`; provider pi `JEV_PROVIDER=9router` + `JEV_MODEL=oc/jev-1.13-free`; endpoint langsung `JEV_BASE_URL`, `JEV_API_KEY`, `JEV_MODEL`), `JEV_TIMEOUT_MS` dan defaultnya 3000, prioritas antar mode, perintah `/jev on|off|status`, batasan (label tidak muncul di dropdown reasoning pi-web/TUI; picker berpindah ke level konkret setelah keputusan; transport classifier butuh kredensial classifier di auth.json atau env), cara instalasi `pi install /home/ljosalfar-server/Documents/mcp-app/jev-thinking-decision` beserta reverse `pi remove`, dan cara verifikasi `bun test`, `bunx tsc --noEmit`, `bun run check:load`. `.env.example` memuat semua variabel JEV_* dengan placeholder kosong dan komentar penjelasan singkat, tanpa nilai rahasia nyata.",
+        "goal": "Dokumentasi konfigurasi dan pemakaian yang cukup untuk memasang plugin tanpa membaca kode.",
+        "steps": [
+          "Tulis .env.example berisi JEV_CLASSIFIER, JEV_PROVIDER, JEV_MODEL, JEV_BASE_URL, JEV_API_KEY, JEV_TIMEOUT_MS dengan komentar.",
+          "Tulis README bagian konfigurasi dan prioritas transport.",
+          "Tulis README bagian perintah, batasan, instalasi, dan verifikasi."
+        ],
+        "verify": "`grep -q \"JEV_CLASSIFIER\" README.md && grep -q \"JEV_TIMEOUT_MS\" .env.example && grep -q \"pi install\" README.md`. Done when: setiap variabel di .env.example dijelaskan di README dan tidak ada nilai kredensial nyata di .env.example."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:38:10Z"
+    },
+    {
+      "agent": "implement",
+      "files": [
+        "scripts/check-load.ts"
+      ],
+      "id": "TASK-008",
+      "pre_request": [
+        "TASK-006"
+      ],
+      "size": "S",
+      "title": "Skrip check:load lewat SDK pi dan instalasi lokal",
+      "details": {
+        "contract": "`scripts/check-load.ts` membuat agentDir sementara dengan `mkdtemp` di os.tmpdir(), lalu memanggil `createAgentSessionServices({ cwd: \"/tmp\", agentDir, resourceLoaderOptions: { additionalExtensionPaths: [entryPath] } })` dengan `entryPath = new URL(\"../extensions/jev-decision.ts\", import.meta.url).pathname`. Skrip mencetak setiap `services.resourceLoader.getExtensions().extensions[].path` dan setiap `errors[]`/`warnings[]`, lalu exit 1 bila path entry tidak muncul di extensions atau ada entri errors yang menyebut jev-decision. Skrip tidak memanggil model, tidak membuat AgentSession, dan tidak membaca atau menulis ~/.pi/agent. Setelah skrip lulus, jalankan instalasi nyata sekali: `pi install /home/ljosalfar-server/Documents/mcp-app/jev-thinking-decision` (sumber lokal, tidak disalin) dan pastikan `pi list` memuat paketnya; reverse adalah `pi remove` dengan path yang sama.",
+        "goal": "Bukti otomatis bahwa pi benar-benar memuat entry extension, plus satu instalasi lokal yang terdaftar di pi.",
+        "steps": [
+          "Tulis scripts/check-load.ts sesuai contract.",
+          "Jalankan `bun run check:load` dan pastikan exit 0.",
+          "Jalankan `pi install /home/ljosalfar-server/Documents/mcp-app/jev-thinking-decision`.",
+          "Jalankan `pi list` dan pastikan paket jev-thinking-decision muncul.",
+          "Jalankan ulang `bun run check:load` dan pastikan tetap exit 0."
+        ],
+        "verify": "`bun run check:load && pi list | grep -q jev-thinking-decision`. Done when: path extensions/jev-decision.ts tercetak, tidak ada error untuk path itu, dan paket terdaftar di pi list."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:38:10Z"
+    },
+    {
+      "agent": "verify",
+      "files": [],
+      "id": "TASK-009",
+      "pre_request": [
+        "TASK-006",
+        "TASK-007",
+        "TASK-008"
+      ],
+      "size": "S",
+      "title": "Closing verify phase_1",
+      "details": {
+        "contract": "Jalankan pemeriksaan penuh dan laporkan hasil apa adanya, tanpa mengubah file. Periksa juga bahwa README menyebut tiga mode transport dan batasan dropdown, lalu catat hasil smoke manual pi-web yang harus dijalankan user: buka pi-web pada sesi baru, `/jev on`, kirim tiga pesan dengan kedalaman berbeda, cek entri thinking_level_change di file sesi, lalu `/jev off` dan pastikan level tidak berubah lagi. Bila kredensial model keputusan belum ada, catat smoke sebagai terblokir beserta penyebabnya, jangan menyatakan lulus.",
+        "goal": "Gerbang phase_1: seluruh test, typecheck, dan pemuatan extension nyata lulus, plus catatan hasil smoke di pi-web.",
+        "steps": [
+          "Jalankan `bun test`.",
+          "Jalankan `bunx tsc --noEmit`.",
+          "Jalankan `bun run check:load`.",
+          "Periksa README memuat tiga mode transport dan batasan dropdown.",
+          "Catat jumlah test, output ketiga perintah, dan status smoke manual di progress."
+        ],
+        "verify": "`bun test && bunx tsc --noEmit && bun run check:load` exit 0. Done when: ketiga perintah lulus, jumlah test tercatat, dan status smoke manual pi-web tercatat sebagai lulus atau terblokir beserta alasannya."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:38:22Z"
+    }
+  ],
+  "updated_at": "2026-12-08T04:38:22Z"
+}

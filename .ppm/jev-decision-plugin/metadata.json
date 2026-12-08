@@ -1,0 +1,17 @@
+{
+  "title": "Jev Decision — pemilih reasoning level otomatis untuk pi",
+  "created-at": "08-12-2026 04:35",
+  "updated-at": "08-12-2026 04:38",
+  "files": {
+    "plan.objective.md": "plan.objective.md",
+    "plan.constraint_invariant.md": "plan.constraint_invariant.md",
+    "plan.approach.md": "plan.approach.md",
+    "plan.risk.md": "plan.risk.md",
+    "phase_0.json": "tasks/phase_0.json",
+    "phase_1.json": "tasks/phase_1.json"
+  },
+  "change-log": {
+    "08-12-2026 04:35": "created\nmetadata filled (title, files), topic files written, 2 phases planned",
+    "08-12-2026 04:38": "tasks written for phase_0 (5) and phase_1 (4); plan_validate valid, 0 warnings"
+  }
+}

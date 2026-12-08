@@ -1,0 +1,138 @@
+{
+  "phase": "phase_0",
+  "title": "Fondasi paket + inti keputusan murni",
+  "tasks": [
+    {
+      "id": "TASK-001",
+      "title": "Scaffold paket bun/TypeScript dengan kontrak manifest",
+      "agent": "implement",
+      "size": "M",
+      "files": [
+        "package.json",
+        "bunfig.toml",
+        "tsconfig.json",
+        ".gitignore",
+        "test/manifest.test.ts"
+      ],
+      "details": {
+        "goal": "Paket bun/TypeScript yang bisa di-install dan di-typecheck, plus repo git dengan commit awal dan test kontrak manifest.",
+        "contract": "package.json: name \"jev-thinking-decision\", version \"0.1.0\", \"private\": true, \"type\": \"module\", \"pi\": { \"extensions\": [\"./extensions/jev-decision.ts\"] }, scripts: test \"bun test\", typecheck \"bunx tsc --noEmit\", check:load \"bun scripts/check-load.ts\". peerDependencies: {\"@earendil-works/pi-ai\": \"*\", \"@earendil-works/pi-coding-agent\": \"*\"}. devDependencies pinned exact: @earendil-works/pi-ai 1.5.2, @earendil-works/pi-coding-agent 1.5.2, typescript 5.9.3, plus @types/bun hasil `bun add -d --exact @types/bun`. Dilarang: paket pi di field dependencies. tsconfig: target ES2022, module ESNext, moduleResolution Bundler, allowImportingTsExtensions true, noEmit true, strict true, skipLibCheck true, types [\"bun\"], include [\"src\", \"extensions\", \"scripts\", \"test\"]. bunfig.toml: [install] exact = true. .gitignore: node_modules, .env, *.tmp, .DS_Store. test/manifest.test.ts membaca package.json dan memeriksa: name, type module, kedua paket pi ada di peerDependencies dengan range \"*\", dependencies tidak memuat @earendil-works/*, dan pi.extensions[0] === \"./extensions/jev-decision.ts\" (cek string saja, file entry belum ada di task ini).",
+        "steps": [
+          "Jalankan `git init` di root proyek.",
+          "Tulis package.json, bunfig.toml, tsconfig.json, .gitignore sesuai contract.",
+          "Pin dependency: `bun add -d --exact @earendil-works/pi-ai@1.5.2 @earendil-works/pi-coding-agent@1.5.2 typescript@5.9.3 @types/bun`.",
+          "Tulis test/manifest.test.ts sesuai contract.",
+          "Jalankan `bun install`, `bun test`, `bunx tsc --noEmit`.",
+          "`git add -A && git commit -m \"chore: scaffold jev-thinking-decision package\"`."
+        ],
+        "verify": "`bun test && bunx tsc --noEmit` di root proyek. Done when: test manifest lulus, typecheck bersih tanpa error, dan `git log --oneline -1` menampilkan commit scaffold."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:37:34Z"
+    },
+    {
+      "id": "TASK-002",
+      "title": "Modul pemetaan band ke level reasoning yang didukung model",
+      "agent": "implement",
+      "size": "S",
+      "files": [
+        "src/levels.ts",
+        "test/levels.test.ts"
+      ],
+      "details": {
+        "goal": "Modul murni tanpa impor pi yang memetakan band keputusan ke satu level konkret dari himpunan level yang didukung model.",
+        "contract": "Ekspor dari src/levels.ts: `type Band = \"light\" | \"standard\" | \"deep\"`; `const BANDS: readonly Band[]`; `isBand(value: unknown): value is Band`; `reasoningLevels(available: readonly string[]): string[]`; `pickLevel(band: Band, available: readonly string[]): string | null`. Aturan reasoningLevels: buang \"off\", pertahankan hanya nilai di urutan peringkat [\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"], buang duplikat dan nilai tak dikenal, hasil urut peringkat. Aturan pickLevel: kandidat = reasoningLevels(available); bila kosong kembalikan null; light = indeks 0, standard = Math.round((n-1)/2), deep = n-1. Modul ini tidak boleh mengimpor @earendil-works/* atau API bun-only. Test berupa tabel kasus, minimal: model penuh [\"off\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\"], model tanpa minimal [\"off\",\"low\",\"medium\",\"high\"], model dua level [\"off\",\"low\",\"high\"], model hanya [\"off\"], plus daftar berisi duplikat dan nilai asing seperti \"turbo\".",
+        "steps": [
+          "Tulis src/levels.ts sesuai contract.",
+          "Tulis test/levels.test.ts dengan tabel kasus di atas, termasuk kasus batas hanya [\"off\"] dan daftar kosong.",
+          "Jalankan `bun test test/levels.test.ts`."
+        ],
+        "verify": "`bun test test/levels.test.ts` lulus. Done when: semua kasus tabel lulus dan `pickLevel(\"deep\", [\"off\"])` mengembalikan null."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:37:34Z"
+    },
+    {
+      "id": "TASK-003",
+      "title": "Resolusi konfigurasi env dan provider auth",
+      "agent": "implement",
+      "size": "S",
+      "files": [
+        "src/config.ts",
+        "test/config.test.ts"
+      ],
+      "details": {
+        "goal": "Modul murni yang memvalidasi konfigurasi transport keputusan dari environment dan kredensial provider, tanpa pernah membocorkan API key di pesan error.",
+        "contract": "Ekspor: `type DecideTransport = { kind: \"classifier\"; provider: string; modelId: string } | { kind: \"chat\"; baseUrl: string; apiKey?: string; model: string; headers?: Record<string,string> }`; `interface JevConfig { transport: DecideTransport; timeoutMs: number }`; `type ConfigResult = { ok: true; config: JevConfig } | { ok: false; error: string }`; `interface ProviderAuth { baseUrl?: string; apiKey?: string; headers?: Record<string,string> }`; `resolveConfig(env: Record<string,string|undefined>, readProviderAuth: (provider: string) => ProviderAuth | null): ConfigResult`; `redactSecret(text: string): string`. Prioritas: (1) JEV_CLASSIFIER berformat \"provider/modelId\" dibagi pada \"/\" pertama, kedua bagian wajib tidak kosong; (2) JEV_PROVIDER + JEV_MODEL, baseUrl/apiKey/headers dari readProviderAuth(JEV_PROVIDER), baseUrl wajib ada; (3) JEV_BASE_URL + JEV_MODEL, JEV_API_KEY opsional; (4) tidak ada yang terisi -> { ok: false, error } yang hanya menyebut nama variabel yang diterima. Aturan tambahan: baseUrl wajib lolos `new URL` dan protokolnya http/https, trailing slash dibuang; JEV_TIMEOUT_MS default 3000, di-clamp ke rentang 500..15000, nilai tidak valid memakai default tanpa menghasilkan error; delete field optional yang kosong, jangan isi dengan string kosong; semua string error memakai redactSecret dan tidak pernah memuat nilai apiKey. redactSecret mengganti pola /(sk|key|tok)[-_][A-Za-z0-9_-]{6,}/gi menjadi \"$1-***\" dan tidak mengubah teks lain.",
+        "steps": [
+          "Tulis src/config.ts sesuai contract.",
+          "Tulis test/config.test.ts: tiap prioritas, kasus prioritas bertumpuk, provider tanpa baseUrl, JEV_CLASSIFIER tanpa \"/\", URL invalid, protokol ftp, timeout di bawah/atas rentang, timeout bukan angka, env kosong, dan redactSecret pada nilai key.",
+          "Jalankan `bun test test/config.test.ts`."
+        ],
+        "verify": "`bun test test/config.test.ts` lulus. Done when: tidak ada string error pada test yang memuat nilai API key, dan clamp timeout terverifikasi di 500 dan 15000."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:37:34Z"
+    },
+    {
+      "agent": "implement",
+      "files": [
+        "src/decide.ts",
+        "test/decide.test.ts"
+      ],
+      "id": "TASK-004",
+      "pre_request": [
+        "TASK-003"
+      ],
+      "size": "M",
+      "title": "Klien keputusan band dengan transport classifier dan chat-completions",
+      "details": {
+        "contract": "Ekspor dari src/decide.ts: `const MAX_TEXT_CHARS = 16000`; `interface DecideDeps { classify?: (input: { text: string }) => Promise<unknown>; fetchImpl?: typeof fetch }`; `buildRequest(config: JevConfig, text: string): { url: string; init: RequestInit }`; `parseBandAnswer(body: unknown): Band | null`; `decideBand(input: { text: string; config: JevConfig }, deps: DecideDeps): Promise<Band | null>`. Transport chat: POST `<baseUrl>/chat/completions`, header `content-type: application/json`, `authorization: Bearer <apiKey>` bila apiKey ada, plus headers dari config; body { model, messages: [system, user], temperature: 0, max_tokens: 8, stream: false }; system prompt meminta tepat satu kata dari light|standard|deep sesuai kedalaman reasoning yang dibutuhkan; pesan user = teks yang dipotong ke MAX_TEXT_CHARS dan dibungkus penanda kutipan agar isinya tidak diperlakukan sebagai instruksi. Signal: AbortSignal.timeout(config.timeoutMs). Transport classifier: panggil deps.classify({ text }) lalu parseBandAnswer atas hasilnya. parseBandAnswer menerima string, { band }, bentuk OpenAI { choices: [{ message: { content } }] }, dan hasil classifier yang memuat answers.effort.choice atau answers.effort.value; normalisasi lowercase + trim + buang backtick/quote/titik, lalu cocokkan whitelist BANDS; selain itu null. decideBand tidak pernah throw: fetch reject, non-2xx, JSON rusak, body tak dikenal, atau deps.classify tidak ada -> null. Modul ini tidak boleh mengimpor @earendil-works/*.",
+        "goal": "Klien keputusan yang menanyakan satu band (light|standard|deep) kepada model keputusan lewat classifier atau endpoint chat-completions, dan selalu fail-open.",
+        "steps": [
+          "Tulis buildRequest sesuai contract.",
+          "Tulis parseBandAnswer dengan whitelist band.",
+          "Tulis decideBand untuk kedua transport dan jalur error.",
+          "Tulis test/decide.test.ts dengan fetch palsu: 200 light/standard/deep, bentuk JSON {band}, bentuk OpenAI, 500, abort/timeout, JSON rusak, dan teks 20000 karakter yang harus terpotong.",
+          "Tambahkan satu test dengan server HTTP lokal (Bun.serve atau node:http di 127.0.0.1 port ephemeral) yang memeriksa URL, header authorization, dan field body.",
+          "Jalankan `bun test test/decide.test.ts`."
+        ],
+        "verify": "`bun test test/decide.test.ts` lulus. Done when: setiap kasus error menghasilkan null (bukan throw) dan body yang diterima server test memuat teks tidak lebih dari 16000 karakter."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:37:46Z"
+    },
+    {
+      "agent": "verify",
+      "files": [],
+      "id": "TASK-005",
+      "pre_request": [
+        "TASK-001",
+        "TASK-002",
+        "TASK-003",
+        "TASK-004"
+      ],
+      "size": "S",
+      "title": "Closing verify phase_0",
+      "details": {
+        "contract": "Jalankan pemeriksaan dan laporkan hasil apa adanya, tanpa mengubah file. Pemeriksaan: seluruh unit test inti, typecheck, dan bukti bahwa src/*.ts tidak mengimpor paket pi. Catat jumlah test lulus dan setiap warning yang muncul.",
+        "goal": "Gerbang phase_0: membuktikan inti murni lulus test, typecheck bersih, dan bebas impor paket pi.",
+        "steps": [
+          "Jalankan `bun test`.",
+          "Jalankan `bunx tsc --noEmit`.",
+          "Pastikan tidak ada impor paket pi di src dengan `! grep -rq \"@earendil-works\" src/`.",
+          "Catat jumlah test dan hasil ketiga perintah di progress."
+        ],
+        "verify": "`bun test && bunx tsc --noEmit && ! grep -rq \"@earendil-works\" src/` exit 0. Done when: ketiga pemeriksaan lulus dan jumlah test yang lulus tercatat."
+      },
+      "status": "todo",
+      "progress": [],
+      "updated_at": "2026-12-08T04:37:46Z"
+    }
+  ],
+  "updated_at": "2026-12-08T04:37:46Z"
+}
