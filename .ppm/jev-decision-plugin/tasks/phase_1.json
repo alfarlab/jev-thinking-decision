@@ -24,9 +24,14 @@
         ],
         "verify": "`bun test test/plugin.test.ts` lulus dan `bunx tsc --noEmit` bersih. Done when: sepuluh kasus test lulus, handler input tidak pernah mengembalikan transform/handled, dan tidak ada panggilan setThinkingLevel pada kasus guard."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:38:10Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:26:46Z",
+          "detail": "extensions/jev-decision.ts + test/plugin.test.ts: 14 pass/0 fail, 84 expect; tsc clean. Audited: single CONTINUE_RESULT (no transform/handled), guards in contract order, setThinkingLevel only when level differs, notices deduped per session, ctx.ui behind hasUI, redactSecret everywhere, pi imports only here. Deviation: off uses setStatus(key, undefined); API type is string|undefined, not null."
+        }
+      ],
+      "updated_at": "2026-12-09T08:26:46Z"
     },
     {
       "agent": "implement",
@@ -50,9 +55,14 @@
         ],
         "verify": "`grep -q \"JEV_CLASSIFIER\" README.md && grep -q \"JEV_TIMEOUT_MS\" .env.example && grep -q \"pi install\" README.md`. Done when: setiap variabel di .env.example dijelaskan di README dan tidak ada nilai kredensial nyata di .env.example."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:38:10Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:29:43Z",
+          "detail": "README.md + .env.example written. Verify grep (JEV_CLASSIFIER in README, JEV_TIMEOUT_MS in .env.example, \"pi install\" in README) exit 0. All 6 JEV_* vars documented with priority, timeout 3000/clamp, /jev commands, dropdown limitation, install + reverse, verification commands. .env.example has empty placeholders only, no real credential."
+        }
+      ],
+      "updated_at": "2026-12-09T08:29:47Z"
     },
     {
       "agent": "implement",
@@ -77,9 +87,14 @@
         ],
         "verify": "`bun run check:load && pi list | grep -q jev-thinking-decision`. Done when: path extensions/jev-decision.ts tercetak, tidak ada error untuk path itu, dan paket terdaftar di pi list."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:38:10Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:29:43Z",
+          "detail": "scripts/check-load.ts (temp agentDir via mkdtemp, createAgentSessionServices + additionalExtensionPaths, rm in finally). bun run check:load exit 0: prints entry + loaded path, no errors/warnings. pi install <abs path> exit 0, pi list shows the package in place; settings.json diff = 1 added packages line only. Re-run check:load exit 0."
+        }
+      ],
+      "updated_at": "2026-12-09T08:29:47Z"
     },
     {
       "agent": "verify",
@@ -104,10 +119,15 @@
         ],
         "verify": "`bun test && bunx tsc --noEmit && bun run check:load` exit 0. Done when: ketiga perintah lulus, jumlah test tercatat, dan status smoke manual pi-web tercatat sebagai lulus atau terblokir beserta alasannya."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:38:22Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:31:53Z",
+          "detail": "Gate PASS: bun test 96 pass/0 fail/357 expect (5 files), bunx tsc --noEmit clean, bun run check:load prints entry+loaded path, no errors (all exit 0). README covers 3 transports + dropdown limitation. src/ pi-import free; pi import only in extensions entry and scripts/check-load.ts. Smoke pi-web: TERBLOKIR - no JEV_* env var set and no classifier entry in catalog; steps handed to user."
+        }
+      ],
+      "updated_at": "2026-12-09T08:31:53Z"
     }
   ],
-  "updated_at": "2026-12-08T04:38:22Z"
+  "updated_at": "2026-12-09T08:31:53Z"
 }

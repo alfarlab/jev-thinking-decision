@@ -27,9 +27,14 @@
         ],
         "verify": "`bun test && bunx tsc --noEmit` di root proyek. Done when: test manifest lulus, typecheck bersih tanpa error, dan `git log --oneline -1` menampilkan commit scaffold."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:37:34Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:13:41Z",
+          "detail": "Scaffold OK. devDeps pinned exact: pi-ai 1.5.2, pi-coding-agent 1.5.2, typescript 5.9.3, @types/bun 1.4.5; pi peers only in peerDependencies \"*\". bun test test/manifest.test.ts 5 pass/0 fail; bunx tsc --noEmit exit 0 (missing src/extensions/scripts dirs tolerated). git log -1 = 3e012a8 chore: scaffold jev-thinking-decision package. bun install \"Checked 125 installs, no changes\"."
+        }
+      ],
+      "updated_at": "2026-12-09T08:13:45Z"
     },
     {
       "id": "TASK-002",
@@ -50,9 +55,14 @@
         ],
         "verify": "`bun test test/levels.test.ts` lulus. Done when: semua kasus tabel lulus dan `pickLevel(\"deep\", [\"off\"])` mengembalikan null."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:37:34Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:13:41Z",
+          "detail": "src/levels.ts + test/levels.test.ts. bun test test/levels.test.ts: 19 pass / 0 fail, 39 expect calls. Covers full/no-minimal/two-level/[\"off\"]/empty, duplicates, foreign (\"turbo\",\"warp\"), unordered input; pickLevel(\"deep\",[\"off\"])===null. No imports at all in levels.ts (no pi, no bun:*)."
+        }
+      ],
+      "updated_at": "2026-12-09T08:13:45Z"
     },
     {
       "id": "TASK-003",
@@ -73,9 +83,14 @@
         ],
         "verify": "`bun test test/config.test.ts` lulus. Done when: tidak ada string error pada test yang memuat nilai API key, dan clamp timeout terverifikasi di 500 dan 15000."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:37:34Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:14:22Z",
+          "detail": "src/config.ts + test/config.test.ts. bun test test/config.test.ts: 28 pass / 0 fail, 136 expect. Orchestrator probe: timeout 499->500, 15001->15000, \"abc\"/absent->3000; ftp rejected; trailing slashes stripped; classifier priority wins. Empty env error names only vars; redactSecret(\"sk-live-...\")->\"sk-***\". No pi/bun/fs imports in config.ts."
+        }
+      ],
+      "updated_at": "2026-12-09T08:14:22Z"
     },
     {
       "agent": "implement",
@@ -102,9 +117,14 @@
         ],
         "verify": "`bun test test/decide.test.ts` lulus. Done when: setiap kasus error menghasilkan null (bukan throw) dan body yang diterima server test memuat teks tidak lebih dari 16000 karakter."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:37:46Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:17:24Z",
+          "detail": "src/decide.ts + test/decide.test.ts: bun test 30 pass/0 fail, 92 expect. Probes: POST <baseUrl>/chat/completions, bearer only when key set, body temp 0/max_tokens 8/stream false, AbortSignal present; 20000-char input truncated to 16000. All error paths return null (fetch throw, 500, bad JSON, classify throw/missing). Loopback Bun.serve test closed; no pi/bun imports."
+        }
+      ],
+      "updated_at": "2026-12-09T08:17:24Z"
     },
     {
       "agent": "verify",
@@ -129,10 +149,15 @@
         ],
         "verify": "`bun test && bunx tsc --noEmit && ! grep -rq \"@earendil-works\" src/` exit 0. Done when: ketiga pemeriksaan lulus dan jumlah test yang lulus tercatat."
       },
-      "status": "todo",
-      "progress": [],
-      "updated_at": "2026-12-08T04:37:46Z"
+      "status": "completed",
+      "progress": [
+        {
+          "time": "2026-12-09T08:18:39Z",
+          "detail": "Gate PASS. bun test: 82 pass / 0 fail / 273 expect across 4 files (config 28, decide 30, levels 19, manifest 5). bunx tsc --noEmit exit 0 \"No errors found\". grep @earendil-works src/ -> no match; src/*.ts imports only ./config.ts and ./levels.ts. No tsc/bun warnings. Read-only, no files changed."
+        }
+      ],
+      "updated_at": "2026-12-09T08:18:39Z"
     }
   ],
-  "updated_at": "2026-12-08T04:37:46Z"
+  "updated_at": "2026-12-09T08:18:39Z"
 }
