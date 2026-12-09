@@ -34,7 +34,7 @@ Konfigurasi dibaca dari satu file JSON di direktori agent pi:
 | Key | Arti |
 |---|---|
 | `model` | Nama model keputusan. Wajib. |
-| `baseUrl` | Root API, wajib URL `http`/`https`. `baseUrl` + `/systemone` adalah endpoint yang dipanggil. |
+| `baseUrl` | Root API, wajib URL `http`/`https`. Bila belum berakhir dengan `/systemone`, plugin menambahkan path itu; bila sudah, dipakai apa adanya, jadi `https://host/v1` dan `https://host/v1/systemone` sama-sama benar. |
 | `apiKey` | Bearer token opsional. Bila terisi, dikirim sebagai `Authorization: Bearer <apiKey>`. |
 | `timeoutMs` | Batas waktu satu keputusan. Default `3000`, dijepit ke `500`..`15000`, nilai bukan angka kembali ke default. |
 
@@ -42,7 +42,7 @@ Konfigurasi dibaca dari satu file JSON di direktori agent pi:
 
 ### Protokol permintaan
 
-Plugin memakai protokol System One: `POST <baseUrl>/systemone` dengan header `content-type: application/json` dan (bila `apiKey` terisi) `authorization: Bearer <apiKey>`. Body berisi `model`, `state` (teks prompt yang dibungkus penanda kutipan agar terbaca sebagai data, bukan instruksi), dan satu pertanyaan `choice` bernama `effort` dengan kriteria `light`/`standard`/`deep`. Band diambil dari `answers.effort.choice`. Tidak ada panggilan ke `/chat/completions`.
+Plugin memakai protokol System One: `POST <endpoint>` dengan header `content-type: application/json` dan (bila `apiKey` terisi) `authorization: Bearer <apiKey>`. `<endpoint>` adalah `baseUrl` bila sudah berakhir `/systemone`, selain itu `baseUrl` + `/systemone`. Body berisi `model`, `state` (teks prompt yang dibungkus penanda kutipan agar terbaca sebagai data, bukan instruksi), dan satu pertanyaan `choice` bernama `effort` dengan kriteria `light`/`standard`/`deep`. Band diambil dari `answers.effort.choice`. Tidak ada panggilan ke `/chat/completions`.
 
 ### Pembuatan otomatis
 
@@ -71,7 +71,7 @@ Konfigurasi dibaca sekali per sesi, saat `session_start`, dan hasilnya dipakai s
 /jev status   tampilkan status dan transport yang terpakai
 ```
 
-Default plugin nonaktif. Status disimpan sebagai entri sesi, jadi sesi yang dilanjutkan memakai status terakhirnya. Tanpa argumen, plugin menampilkan `Pakai: /jev on | off | status`. `status` memberi tahu transport (`Jev: on · systemone oc/jev-1.13-free`) atau pesan konfigurasi yang gagal; status bar juga menampilkan `Jev: on`, `Jev → <level>`, atau `Jev: config?`.
+Default plugin nonaktif. Status disimpan sebagai entri sesi, jadi sesi yang dilanjutkan memakai status terakhirnya. Tanpa argumen, plugin menampilkan `Pakai: /jev on | off | status`. `status` memberi tahu transport (`Jev: on · systemone oc/jev-1.13-free`) atau pesan konfigurasi yang gagal. Status bar (footer pi-web dan TUI) menampilkan `Jev: on` saat aktif tanpa keputusan, `Jev: <band> → <level>` setelah satu keputusan beserta hasil pemetaannya (mis. `Jev: deep → max`), `Jev: no reasoning` untuk model tanpa level, atau `Jev: config?` saat konfigurasi gagal.
 
 ## Batasan
 

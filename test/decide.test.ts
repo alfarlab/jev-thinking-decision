@@ -131,6 +131,28 @@ describe("buildRequest", () => {
     );
   });
 
+  test("baseUrl yang sudah berisi /systemone tidak digandakan", () => {
+    const transport = {
+      kind: "systemone" as const,
+      baseUrl: "https://api.example.test/v1/systemone",
+      model: "m",
+    };
+    expect(buildRequest({ transport, timeoutMs: 100 }, "x").url).toBe(
+      "https://api.example.test/v1/systemone",
+    );
+  });
+
+  test("baseUrl dengan /systemone dan slash berlebih tetap satu endpoint", () => {
+    const transport = {
+      kind: "systemone" as const,
+      baseUrl: "https://api.example.test/v1/systemone///",
+      model: "m",
+    };
+    expect(buildRequest({ transport, timeoutMs: 100 }, "x").url).toBe(
+      "https://api.example.test/v1/systemone",
+    );
+  });
+
   test("tanpa apiKey tidak mengirim header authorization", () => {
     const transport = { kind: "systemone" as const, baseUrl: "https://api.example.test/v1", model: "m" };
     const headers = new Headers(buildRequest({ transport, timeoutMs: 100 }, "x").init.headers);

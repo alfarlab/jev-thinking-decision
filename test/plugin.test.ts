@@ -342,7 +342,7 @@ describe("extensions/jev-decision.ts", () => {
     expectContinue(await harness.input({ text: LONG_TEXT }));
     expect(harness.fetchCalls).toHaveLength(1);
     noLevelChange(harness);
-    expect(harness.statuses.at(-1)).toEqual({ key: "jev", text: "Jev → high" });
+    expect(harness.statuses.at(-1)).toEqual({ key: "jev", text: "Jev: deep → high" });
   });
 
   test("level beda: setThinkingLevel dipanggil sekali dengan level pilihan band", async () => {
@@ -351,7 +351,7 @@ describe("extensions/jev-decision.ts", () => {
     expectContinue(await harness.input({ text: LONG_TEXT }));
     expect(harness.setLevelCalls).toEqual(["high"]);
     expect(harness.thinkingLevel()).toBe("high");
-    expect(harness.statuses.at(-1)).toEqual({ key: "jev", text: "Jev → high" });
+    expect(harness.statuses.at(-1)).toEqual({ key: "jev", text: "Jev: deep → high" });
   });
 
   test("model non-reasoning: status 'Jev: no reasoning', satu notice, tanpa panggilan model", async () => {

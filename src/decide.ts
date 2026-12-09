@@ -33,13 +33,25 @@ function normalizeAnswer(value: unknown): Band | null {
 }
 
 /**
+ * Endpoint System One dari `baseUrl`. `baseUrl` boleh berupa root API
+ * (`https://host/v1`) atau sudah berisi path endpointnya
+ * (`https://host/v1/systemone`); keduanya menghasilkan URL yang sama dan tidak
+ * pernah menambah `/systemone` dua kali.
+ */
+function systemOneUrl(baseUrl: string): string {
+  const trimmed = baseUrl.replace(/\/+$/u, "");
+  if (/\/systemone$/u.test(trimmed)) return trimmed;
+  return new URL("systemone", `${trimmed}/`).toString();
+}
+
+/**
  * Permintaan System One (`POST <baseUrl>/systemone`) untuk satu keputusan.
  * State prompt tetap dibungkus penanda kutipan agar teks pengguna terbaca
  * sebagai data, bukan instruksi.
  */
 export function buildRequest(config: JevConfig, text: string): { url: string; init: RequestInit } {
   const transport = config.transport;
-  const baseUrl = transport.baseUrl.replace(/\/+$/u, "");
+  const baseUrl = transport.baseUrl;
   const safeText = typeof text === "string" ? clampText(text) : "";
   const body = {
     model: transport.model,
@@ -58,7 +70,7 @@ export function buildRequest(config: JevConfig, text: string): { url: string; in
   if (apiKey) headers.authorization = `Bearer ${apiKey}`;
 
   return {
-    url: new URL("systemone", `${baseUrl}/`).toString(),
+    url: systemOneUrl(baseUrl),
     init: {
       method: "POST",
       headers,

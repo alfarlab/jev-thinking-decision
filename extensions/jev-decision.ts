@@ -224,7 +224,7 @@ async function onInput(pi: ExtensionAPI, event: InputEvent, ctx: ExtensionContex
     if (level !== pi.getThinkingLevel()) {
       pi.setThinkingLevel(level as Parameters<ExtensionAPI["setThinkingLevel"]>[0]);
     }
-    setStatus(ctx, `Jev → ${level}`);
+    setStatus(ctx, `Jev: ${band} → ${level}`);
     return CONTINUE_RESULT;
   } catch (error) {
     noticeOnce(ctx, "error", `Jev: ${errorText(error)}`, "error");
