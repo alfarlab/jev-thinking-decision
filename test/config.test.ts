@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import * as configModule from "../src/config.ts";
 import {
+  CONFIG_FILE_NAME,
   redactSecret,
   resolveConfig,
   type ConfigResult,
   type DecideTransport,
-  type ProviderAuth,
 } from "../src/config.ts";
 
-const noAuth = () => null;
+const CONFIG_PATH = "/tmp/jev-agent/jev-thinking-decision.json";
 
 function expectOk(result: ConfigResult) {
   if (!result.ok) throw new Error(`expected ok, got error: ${result.error}`);
@@ -21,290 +21,187 @@ function expectError(result: ConfigResult): string {
   return result.error;
 }
 
-function chatTransport(transport: DecideTransport): Extract<DecideTransport, { kind: "chat" }> {
-  if (transport.kind !== "chat") throw new Error(`expected chat transport, got ${transport.kind}`);
+function systemoneTransport(transport: DecideTransport): Extract<DecideTransport, { kind: "systemone" }> {
+  if (transport.kind !== "systemone") throw new Error(`expected systemone transport, got ${transport.kind}`);
   return transport;
 }
 
 // Nilai yang menyerupai API key dipakai di seluruh test agar kebocoran terdeteksi.
 const LEAKY_KEY = "sk-live-SECRETVALUE12345";
 const LEAKY_TOKEN = "tok-abcdef123456";
-const LEAKY_PROVIDER_KEY = "key-provider987654";
 
 function expectNoSecrets(error: string) {
-  for (const secret of [LEAKY_KEY, LEAKY_TOKEN, LEAKY_PROVIDER_KEY]) {
+  for (const secret of [LEAKY_KEY, LEAKY_TOKEN]) {
     expect(error).not.toContain(secret);
   }
 }
 
+const VALID = { baseUrl: "https://proxy.example.com/v1", model: "oc/jev-1.13-free" };
+
 describe("exports", () => {
-  test("modul mengekspor resolveConfig dan redactSecret sebagai nilai", () => {
-    expect(Object.keys(configModule).sort()).toEqual(["redactSecret", "resolveConfig"]);
+  test("modul mengekspor konstanta nama file, resolveConfig, dan redactSecret", () => {
+    expect(Object.keys(configModule).sort()).toEqual([
+      "CONFIG_FILE_NAME",
+      "redactSecret",
+      "resolveConfig",
+    ]);
+    expect(CONFIG_FILE_NAME).toBe("jev-thinking-decision.json");
     expect(typeof configModule.resolveConfig).toBe("function");
     expect(typeof configModule.redactSecret).toBe("function");
     expect(configModule.resolveConfig.length).toBe(2);
   });
 });
 
-describe("resolveConfig prioritas 1: JEV_CLASSIFIER", () => {
-  test("provider/modelId dibagi pada slash pertama", () => {
-    const config = expectOk(resolveConfig({ JEV_CLASSIFIER: "anthropic/claude-sonnet" }, noAuth));
+describe("resolveConfig transport systemone", () => {
+  test("baseUrl dan model menghasilkan transport systemone, trailing slash dibuang", () => {
+    const config = expectOk(resolveConfig({ ...VALID, baseUrl: "http://127.0.0.1:4102/v1///" }, CONFIG_PATH));
     expect(config.transport).toEqual({
-      kind: "classifier",
-      provider: "anthropic",
-      modelId: "claude-sonnet",
-    });
-  });
-
-  test("modelId boleh memuat slash berikutnya", () => {
-    const config = expectOk(resolveConfig({ JEV_CLASSIFIER: "openrouter/vendor/model" }, noAuth));
-    expect(config.transport).toEqual({
-      kind: "classifier",
-      provider: "openrouter",
-      modelId: "vendor/model",
-    });
-  });
-
-  test("spasi di sekitar nama dibuang", () => {
-    const config = expectOk(resolveConfig({ JEV_CLASSIFIER: "  jev / jev-1.13  " }, noAuth));
-    expect(config.transport).toEqual({ kind: "classifier", provider: "jev", modelId: "jev-1.13" });
-  });
-
-  test("menang atas JEV_PROVIDER dan JEV_BASE_URL, tanpa menyentuh provider auth", () => {
-    let calls = 0;
-    const result = resolveConfig(
-      {
-        JEV_CLASSIFIER: "jev/jev-1",
-        JEV_PROVIDER: "deepseek",
-        JEV_MODEL: "deepseek-v4.1-flash",
-        JEV_BASE_URL: "https://api.example.com/v1",
-        JEV_API_KEY: LEAKY_KEY,
-      },
-      () => {
-        calls += 1;
-        return { baseUrl: "https://should-not-be-used.example.com" };
-      },
-    );
-    const config = expectOk(result);
-    expect(config.transport).toEqual({ kind: "classifier", provider: "jev", modelId: "jev-1" });
-    expect(calls).toBe(0);
-  });
-
-  test("tanpa slash adalah error yang hanya menyebut nama variabel", () => {
-    const result = resolveConfig(
-      {
-        JEV_CLASSIFIER: "anthropic-claude",
-        JEV_PROVIDER: "deepseek",
-        JEV_MODEL: "deepseek-v4.1-flash",
-        JEV_API_KEY: LEAKY_KEY,
-      },
-      noAuth,
-    );
-    const error = expectError(result);
-    expect(error).toContain("JEV_CLASSIFIER");
-    expectNoSecrets(error);
-  });
-
-  test("provider atau modelId kosong adalah error", () => {
-    for (const value of ["/claude", "anthropic/", "  /  ", "/"]) {
-      const error = expectError(resolveConfig({ JEV_CLASSIFIER: value }, noAuth));
-      expect(error).toContain("JEV_CLASSIFIER");
-      expectNoSecrets(error);
-    }
-  });
-});
-
-describe("resolveConfig prioritas 2: JEV_PROVIDER + JEV_MODEL", () => {
-  const env = { JEV_PROVIDER: "deepseek", JEV_MODEL: "deepseek-v4.1-flash" };
-
-  test("baseUrl, apiKey, dan headers diambil dari provider auth", () => {
-    const auth: ProviderAuth = {
-      baseUrl: "https://api.deepseek.com/v1/",
-      apiKey: LEAKY_PROVIDER_KEY,
-      headers: { "x-extra": "1", "": "dibuang", "x-kosong": "  " },
-    };
-    const config = expectOk(resolveConfig(env, (provider) => (provider === "deepseek" ? auth : null)));
-    expect(config.transport).toEqual({
-      kind: "chat",
-      baseUrl: "https://api.deepseek.com/v1",
-      model: "deepseek-v4.1-flash",
-      apiKey: LEAKY_PROVIDER_KEY,
-      headers: { "x-extra": "1" },
-    });
-  });
-
-  test("field optional kosong dihapus, bukan diisi string kosong", () => {
-    const config = expectOk(
-      resolveConfig(env, () => ({ baseUrl: "http://127.0.0.1:4102/v1", apiKey: "  ", headers: {} })),
-    );
-    const transport = chatTransport(config.transport);
-    expect("apiKey" in transport).toBe(false);
-    expect("headers" in transport).toBe(false);
-    expect(JSON.stringify(transport)).toBe(
-      '{"kind":"chat","baseUrl":"http://127.0.0.1:4102/v1","model":"deepseek-v4.1-flash"}',
-    );
-  });
-
-  test("menang atas JEV_BASE_URL tanpa error", () => {
-    const config = expectOk(
-      resolveConfig(
-        { ...env, JEV_BASE_URL: "https://ignored.example.com/v1", JEV_API_KEY: LEAKY_KEY },
-        () => ({ baseUrl: "https://provider.example.com/v1" }),
-      ),
-    );
-    expect(chatTransport(config.transport).baseUrl).toBe("https://provider.example.com/v1");
-    expect(chatTransport(config.transport).apiKey).toBeUndefined();
-  });
-
-  test("provider auth null adalah error yang menyebut JEV_PROVIDER", () => {
-    const error = expectError(resolveConfig({ ...env, JEV_API_KEY: LEAKY_KEY }, () => null));
-    expect(error).toContain("JEV_PROVIDER");
-    expectNoSecrets(error);
-  });
-
-  test("provider auth tanpa baseUrl adalah error", () => {
-    const error = expectError(
-      resolveConfig(env, () => ({ apiKey: LEAKY_PROVIDER_KEY, headers: { a: "b" } })),
-    );
-    expect(error).toContain("baseUrl");
-    expectNoSecrets(error);
-  });
-
-  test("tanpa JEV_MODEL adalah error", () => {
-    const error = expectError(
-      resolveConfig({ JEV_PROVIDER: "deepseek" }, () => ({ baseUrl: "https://x.example.com" })),
-    );
-    expect(error).toContain("JEV_MODEL");
-    expectNoSecrets(error);
-  });
-});
-
-describe("resolveConfig prioritas 3: JEV_BASE_URL + JEV_MODEL", () => {
-  test("JEV_API_KEY opsional dipakai bila ada, trailing slash dibuang", () => {
-    const config = expectOk(
-      resolveConfig(
-        {
-          JEV_BASE_URL: "http://127.0.0.1:4102/v1/",
-          JEV_MODEL: "oc/jev-1.13-free",
-          JEV_API_KEY: LEAKY_KEY,
-        },
-        noAuth,
-      ),
-    );
-    expect(config.transport).toEqual({
-      kind: "chat",
+      kind: "systemone",
       baseUrl: "http://127.0.0.1:4102/v1",
+      model: "oc/jev-1.13-free",
+    });
+  });
+
+  test("apiKey opsional dipakai apa adanya", () => {
+    const config = expectOk(resolveConfig({ ...VALID, apiKey: LEAKY_KEY }, CONFIG_PATH));
+    expect(config.transport).toEqual({
+      kind: "systemone",
+      baseUrl: "https://proxy.example.com/v1",
       model: "oc/jev-1.13-free",
       apiKey: LEAKY_KEY,
     });
   });
 
-  test("tanpa JEV_API_KEY: field apiKey tidak ada", () => {
-    const config = expectOk(
-      resolveConfig({ JEV_BASE_URL: "https://proxy.example.com/v1///", JEV_MODEL: "m" }, noAuth),
-    );
-    const transport = chatTransport(config.transport);
-    expect(transport.baseUrl).toBe("https://proxy.example.com/v1");
-    expect("apiKey" in transport).toBe(false);
+  test("apiKey kosong atau whitespace tidak menjadi string kosong", () => {
+    for (const apiKey of ["", "   ", null, undefined]) {
+      const transport = systemoneTransport(expectOk(resolveConfig({ ...VALID, apiKey }, CONFIG_PATH)).transport);
+      expect("apiKey" in transport).toBe(false);
+    }
   });
 
-  test("JEV_API_KEY kosong tidak menjadi string kosong", () => {
+  test("spasi di sekitar nilai dibuang", () => {
     const config = expectOk(
-      resolveConfig({ JEV_BASE_URL: "https://proxy.example.com", JEV_MODEL: "m", JEV_API_KEY: "   " }, noAuth),
+      resolveConfig({ baseUrl: "  https://proxy.example.com/v1  ", model: "  m  " }, CONFIG_PATH),
     );
-    expect("apiKey" in chatTransport(config.transport)).toBe(false);
+    expect(config.transport).toEqual({
+      kind: "systemone",
+      baseUrl: "https://proxy.example.com/v1",
+      model: "m",
+    });
   });
 
-  test("URL invalid adalah error yang menyebut JEV_BASE_URL, key tidak bocor", () => {
-    for (const baseUrl of ["bukan-url", "http://", "://host/v1", "localhost:4102/v1"]) {
-      const error = expectError(
-        resolveConfig({ JEV_BASE_URL: baseUrl, JEV_MODEL: "m", JEV_API_KEY: LEAKY_KEY }, noAuth),
-      );
-      expect(error).toContain("JEV_BASE_URL");
+  test("key asing diabaikan, termasuk nama variabel env yang sudah pensiun", () => {
+    const config = expectOk(
+      resolveConfig(
+        {
+          ...VALID,
+          classifier: "typesafe/jev-latest",
+          provider: "9router",
+          headers: { authorization: "Bearer x" },
+          JEV_BASE_URL: "https://ignored.example.com/v1",
+          JEV_MODEL: "diabaikan",
+        },
+        CONFIG_PATH,
+      ),
+    );
+    expect(config.transport).toEqual({
+      kind: "systemone",
+      baseUrl: "https://proxy.example.com/v1",
+      model: "oc/jev-1.13-free",
+    });
+  });
+});
+
+describe("resolveConfig error", () => {
+  test("tanpa baseUrl dan model: pesan menyebut key dan path", () => {
+    for (const values of [{}, { apiKey: LEAKY_KEY }, { apiKey: "   " }]) {
+      const error = expectError(resolveConfig(values, CONFIG_PATH));
+      expect(error).toContain("Konfigurasi Jev kosong");
+      expect(error).toContain('"baseUrl"');
+      expect(error).toContain('"model"');
+      expect(error).toContain(CONFIG_PATH);
+      expectNoSecrets(error);
+    }
+  });
+
+  test("nilai whitespace dianggap tidak terisi", () => {
+    const error = expectError(resolveConfig({ baseUrl: "   ", model: " \t " }, CONFIG_PATH));
+    expect(error).toContain(CONFIG_PATH);
+    expectNoSecrets(error);
+  });
+
+  test("model terisi tanpa baseUrl tetap pesan kosong dengan path", () => {
+    const error = expectError(resolveConfig({ model: "m" }, CONFIG_PATH));
+    expect(error).toContain("Konfigurasi Jev kosong");
+    expect(error).toContain(CONFIG_PATH);
+  });
+
+  test("tanpa model: pesan menyebut model", () => {
+    const error = expectError(resolveConfig({ baseUrl: "https://proxy.example.com/v1" }, CONFIG_PATH));
+    expect(error).toContain('"model"');
+    expect(error).toContain("wajib");
+    expectNoSecrets(error);
+  });
+
+  test("baseUrl bukan URL adalah error yang menyebut baseUrl, kunci tidak bocor", () => {
+    for (const baseUrl of ["bukan-url", "http://", "://host/v1", "localhost:4102/v1", "  /v1  "]) {
+      const error = expectError(resolveConfig({ ...VALID, baseUrl, apiKey: LEAKY_KEY }, CONFIG_PATH));
+      expect(error).toContain('"baseUrl"');
+      expect(error).toContain("http atau https");
       expectNoSecrets(error);
     }
   });
 
   test("protokol selain http/https adalah error", () => {
     for (const baseUrl of ["ftp://host/v1", "file:///tmp/v1", "ws://host/v1"]) {
-      const error = expectError(
-        resolveConfig({ JEV_BASE_URL: baseUrl, JEV_MODEL: "m", JEV_API_KEY: LEAKY_KEY }, noAuth),
-      );
-      expect(error).toContain("JEV_BASE_URL");
+      const error = expectError(resolveConfig({ ...VALID, baseUrl, apiKey: LEAKY_KEY }, CONFIG_PATH));
+      expect(error).toContain('"baseUrl"');
       expectNoSecrets(error);
     }
   });
 
-  test("tanpa JEV_MODEL adalah error", () => {
-    const error = expectError(
-      resolveConfig({ JEV_BASE_URL: "https://proxy.example.com", JEV_API_KEY: LEAKY_KEY }, noAuth),
-    );
-    expect(error).toContain("JEV_MODEL");
-    expectNoSecrets(error);
-  });
-});
-
-describe("resolveConfig tanpa konfigurasi", () => {
-  test("env kosong menyebut variabel yang diterima, tanpa nilai", () => {
-    for (const env of [{}, { JEV_MODEL: "m" }, { JEV_API_KEY: LEAKY_KEY }]) {
-      const error = expectError(resolveConfig(env, noAuth));
-      expect(error).toContain("JEV_CLASSIFIER");
-      expect(error).toContain("JEV_PROVIDER");
-      expect(error).toContain("JEV_BASE_URL");
-      expectNoSecrets(error);
-    }
-  });
-
-  test("nilai env whitespace dianggap tidak terisi", () => {
-    const error = expectError(resolveConfig({ JEV_CLASSIFIER: "   ", JEV_BASE_URL: " \t " }, noAuth));
-    expect(error).toContain("JEV_CLASSIFIER");
-    expectNoSecrets(error);
+  test("model tidak pernah muncul di pesan error", () => {
+    const error = expectError(resolveConfig({ baseUrl: "bukan-url", model: "rahasia-model" }, CONFIG_PATH));
+    expect(error).not.toContain("rahasia-model");
   });
 });
 
 describe("resolveConfig timeout", () => {
-  const env = (timeout?: string) => ({
-    JEV_BASE_URL: "https://proxy.example.com/v1",
-    JEV_MODEL: "m",
-    ...(timeout === undefined ? {} : { JEV_TIMEOUT_MS: timeout }),
+  const values = (timeoutMs?: unknown) => ({
+    ...VALID,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
   });
 
   test("default 3000 saat tidak diisi atau tidak valid, tanpa error", () => {
-    for (const timeout of [undefined, "", "   ", "abc", "3000ms", "NaN", "Infinity"]) {
-      const config = expectOk(resolveConfig(env(timeout), noAuth));
-      expect(config.timeoutMs).toBe(3000);
+    for (const timeout of [undefined, "", "   ", "abc", "3000ms", "NaN", "Infinity", null, true, {}]) {
+      expect(expectOk(resolveConfig(values(timeout), CONFIG_PATH)).timeoutMs).toBe(3000);
     }
   });
 
-  test("nilai di dalam rentang dipakai apa adanya", () => {
+  test("nilai di dalam rentang dipakai apa adanya, angka maupun string angka", () => {
     for (const [input, expected] of [
+      [2500, 2500],
       ["2500", 2500],
-      ["501", 501],
-      ["14999", 14999],
+      [501, 501],
+      [14999, 14999],
+      [3000.4, 3000],
     ] as const) {
-      expect(expectOk(resolveConfig(env(input), noAuth)).timeoutMs).toBe(expected);
+      expect(expectOk(resolveConfig(values(input), CONFIG_PATH)).timeoutMs).toBe(expected);
     }
   });
 
   test("clamp bawah menghasilkan 500 di batas rentang", () => {
-    for (const input of ["499", "100", "0", "-1", "-99999"]) {
-      expect(expectOk(resolveConfig(env(input), noAuth)).timeoutMs).toBe(500);
+    for (const input of [499, "499", 100, 0, -1, -99999]) {
+      expect(expectOk(resolveConfig(values(input), CONFIG_PATH)).timeoutMs).toBe(500);
     }
-    expect(expectOk(resolveConfig(env("500"), noAuth)).timeoutMs).toBe(500);
+    expect(expectOk(resolveConfig(values(500), CONFIG_PATH)).timeoutMs).toBe(500);
   });
 
   test("clamp atas menghasilkan 15000 di batas rentang", () => {
-    for (const input of ["15001", "20000", "999999999"]) {
-      expect(expectOk(resolveConfig(env(input), noAuth)).timeoutMs).toBe(15000);
+    for (const input of [15001, "15001", 20000, 999999999]) {
+      expect(expectOk(resolveConfig(values(input), CONFIG_PATH)).timeoutMs).toBe(15000);
     }
-    expect(expectOk(resolveConfig(env("15000"), noAuth)).timeoutMs).toBe(15000);
-  });
-
-  test("timeout juga berlaku untuk transport classifier", () => {
-    const config = expectOk(
-      resolveConfig({ JEV_CLASSIFIER: "jev/jev-1", JEV_TIMEOUT_MS: "50" }, noAuth),
-    );
-    expect(config.timeoutMs).toBe(500);
+    expect(expectOk(resolveConfig(values(15000), CONFIG_PATH)).timeoutMs).toBe(15000);
   });
 });
 
@@ -320,9 +217,10 @@ describe("redactSecret", () => {
   test("tidak mengubah teks lain", () => {
     for (const text of [
       "",
-      "JEV_CLASSIFIER harus berformat \"provider/modelId\"",
+      '"baseUrl" wajib URL http atau https yang valid',
+      '"model" wajib diisi bila "baseUrl" dipakai',
       "http://127.0.0.1:4102/v1",
-      "baseUrl wajib URL http atau https yang valid",
+      CONFIG_PATH,
       "risk-free task-42",
     ]) {
       expect(redactSecret(text)).toBe(text);

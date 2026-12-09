@@ -1,12 +1,9 @@
-export type DecideTransport =
-  | { kind: "classifier"; provider: string; modelId: string }
-  | {
-      kind: "chat";
-      baseUrl: string;
-      apiKey?: string;
-      model: string;
-      headers?: Record<string, string>;
-    };
+export type DecideTransport = {
+  kind: "systemone";
+  baseUrl: string;
+  apiKey?: string;
+  model: string;
+};
 
 export interface JevConfig {
   transport: DecideTransport;
@@ -15,13 +12,8 @@ export interface JevConfig {
 
 export type ConfigResult = { ok: true; config: JevConfig } | { ok: false; error: string };
 
-export interface ProviderAuth {
-  baseUrl?: string;
-  apiKey?: string;
-  headers?: Record<string, string>;
-}
-
-type ChatTransport = Extract<DecideTransport, { kind: "chat" }>;
+/** Nama file konfigurasi di dalam agentDir pi. */
+export const CONFIG_FILE_NAME = "jev-thinking-decision.json";
 
 const DEFAULT_TIMEOUT_MS = 3000;
 const MIN_TIMEOUT_MS = 500;
@@ -36,30 +28,14 @@ export function redactSecret(text: string): string {
   return text.replace(SECRET_PATTERN, "$1-***");
 }
 
-function readVar(env: Record<string, string | undefined>, name: string): string | undefined {
-  const raw = env[name];
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function cleanHeaders(
-  headers: Record<string, string> | undefined,
-): Record<string, string> | undefined {
-  if (!headers) return undefined;
-  const cleaned: Record<string, string> = {};
-  for (const [key, value] of Object.entries(headers)) {
-    const name = nonEmpty(key);
-    const headerValue = nonEmpty(value);
-    if (name && headerValue) cleaned[name] = headerValue;
+/** Nilai JSON apa pun dipetakan ke string terisi, atau undefined. */
+function nonEmpty(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
   }
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return undefined;
 }
 
 function validateBaseUrl(raw: string): string | undefined {
@@ -74,8 +50,8 @@ function validateBaseUrl(raw: string): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-function resolveTimeout(env: Record<string, string | undefined>): number {
-  const raw = readVar(env, "JEV_TIMEOUT_MS");
+function resolveTimeout(values: Record<string, unknown>): number {
+  const raw = nonEmpty(values.timeoutMs);
   if (raw === undefined) return DEFAULT_TIMEOUT_MS;
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) return DEFAULT_TIMEOUT_MS;
@@ -83,87 +59,33 @@ function resolveTimeout(env: Record<string, string | undefined>): number {
   return Math.round(clamped);
 }
 
-function classifierFrom(raw: string): DecideTransport | string {
-  const slash = raw.indexOf("/");
-  if (slash < 0) {
-    return "JEV_CLASSIFIER harus berformat \"provider/modelId\"";
-  }
-  const provider = raw.slice(0, slash).trim();
-  const modelId = raw.slice(slash + 1).trim();
-  if (!provider || !modelId) {
-    return "JEV_CLASSIFIER tidak valid: provider dan modelId wajib tidak kosong";
-  }
-  return { kind: "classifier", provider, modelId };
-}
-
-function chatTransport(
-  baseUrl: string,
-  model: string,
-  apiKey: string | undefined,
-  headers: Record<string, string> | undefined,
-): DecideTransport {
-  const transport: ChatTransport = { kind: "chat", baseUrl, model };
-  if (apiKey) transport.apiKey = apiKey;
-  if (headers) transport.headers = headers;
-  return transport;
-}
-
 /**
- * Membaca konfigurasi transport dari env dan kredensial provider.
- * Argumen diinjeksi penuh: tidak membaca proses env, file, atau jaringan.
+ * Membaca konfigurasi transport dari nilai JSON yang sudah diparse.
+ * Fungsi ini murni: tidak membaca env, file, atau jaringan. `configPath`
+ * hanya dipakai menyebut lokasi konfigurasi pada pesan error.
  */
-export function resolveConfig(
-  env: Record<string, string | undefined>,
-  readProviderAuth: (provider: string) => ProviderAuth | null,
-): ConfigResult {
-  const timeoutMs = resolveTimeout(env);
+export function resolveConfig(values: Record<string, unknown>, configPath: string): ConfigResult {
+  const timeoutMs = resolveTimeout(values);
   const fail = (error: string): ConfigResult => ({ ok: false, error: redactSecret(error) });
 
-  const classifier = readVar(env, "JEV_CLASSIFIER");
-  const provider = readVar(env, "JEV_PROVIDER");
-  const model = readVar(env, "JEV_MODEL");
-  const baseUrlVar = readVar(env, "JEV_BASE_URL");
-  const apiKeyVar = readVar(env, "JEV_API_KEY");
+  const model = nonEmpty(values.model);
+  const rawBaseUrl = nonEmpty(values.baseUrl);
+  const apiKey = nonEmpty(values.apiKey);
 
-  if (classifier !== undefined) {
-    const transport = classifierFrom(classifier);
-    if (typeof transport === "string") return fail(transport);
-    return { ok: true, config: { transport, timeoutMs } };
+  if (rawBaseUrl === undefined) {
+    return fail(`Konfigurasi Jev kosong: isi "baseUrl" dan "model" di ${configPath}`);
   }
 
-  if (provider !== undefined) {
-    if (model === undefined) return fail("JEV_MODEL wajib diisi bila JEV_PROVIDER dipakai");
-    const auth = readProviderAuth(provider);
-    const rawBaseUrl = nonEmpty(auth?.baseUrl);
-    if (rawBaseUrl === undefined) {
-      return fail("JEV_PROVIDER tidak punya baseUrl pada kredensial provider");
-    }
-    const baseUrl = validateBaseUrl(rawBaseUrl);
-    if (baseUrl === undefined) {
-      return fail("baseUrl provider JEV_PROVIDER wajib URL http atau https yang valid");
-    }
-    const transport = chatTransport(
-      baseUrl,
-      model,
-      nonEmpty(auth?.apiKey),
-      cleanHeaders(auth?.headers),
-    );
-    return { ok: true, config: { transport, timeoutMs } };
+  if (model === undefined) {
+    return fail(`"model" wajib diisi bila "baseUrl" dipakai`);
   }
 
-  if (baseUrlVar !== undefined) {
-    if (model === undefined) return fail("JEV_MODEL wajib diisi bila JEV_BASE_URL dipakai");
-    const baseUrl = validateBaseUrl(baseUrlVar);
-    if (baseUrl === undefined) {
-      return fail("JEV_BASE_URL wajib URL http atau https yang valid");
-    }
-    return {
-      ok: true,
-      config: { transport: chatTransport(baseUrl, model, apiKeyVar, undefined), timeoutMs },
-    };
+  const baseUrl = validateBaseUrl(rawBaseUrl);
+  if (baseUrl === undefined) {
+    return fail(`"baseUrl" wajib URL http atau https yang valid`);
   }
 
-  return fail(
-    "Konfigurasi Jev kosong: isi JEV_CLASSIFIER, atau JEV_PROVIDER + JEV_MODEL, atau JEV_BASE_URL + JEV_MODEL",
-  );
+  const transport: DecideTransport = { kind: "systemone", baseUrl, model };
+  if (apiKey) transport.apiKey = apiKey;
+  return { ok: true, config: { transport, timeoutMs } };
 }

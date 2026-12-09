@@ -7,6 +7,7 @@
  * thinking tidak diubah bila keputusan tidak tersedia.
  */
 
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
@@ -17,7 +18,8 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 
-import { redactSecret, resolveConfig, type ConfigResult, type ProviderAuth } from "../src/config.ts";
+import { redactSecret, type ConfigResult } from "../src/config.ts";
+import { configFilePath, generateConfigFile, resolveConfigFile } from "../src/config-file.ts";
 import { decideBand, type DecideDeps } from "../src/decide.ts";
 import { pickLevel, reasoningLevels } from "../src/levels.ts";
 
@@ -29,14 +31,6 @@ const STATUS_KEY = "jev";
 const MIN_TEXT_CHARS = 8;
 
 const COMMAND_DESCRIPTION = "Penentu thinking level otomatis: /jev on|off|status";
-
-const CLASSIFIER_INSTRUCTIONS =
-  "How demanding is the work requested in `prompt`? Pick one effort band.";
-const CLASSIFIER_CRITERIA = {
-  light: "A lookup, a single small edit, or a question with a short answer",
-  standard: "A few reasoning steps, an ordinary fix, or a routine review",
-  deep: "Hard debugging, cross-cutting design, or long analysis",
-};
 
 const CONTINUE_RESULT: InputEventResult = { action: "continue" };
 
@@ -97,62 +91,24 @@ function readEnabled(ctx: ExtensionContext): boolean {
   return false;
 }
 
-interface AuthLike {
-  auth?: { apiKey?: unknown; baseUrl?: unknown; headers?: unknown };
-}
-
-function readHeaders(value: unknown): Record<string, string> | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const headers: Record<string, string> = {};
-  for (const [name, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof raw !== "string") continue;
-    const trimmed = raw.trim();
-    if (trimmed.length > 0) headers[name] = trimmed;
-  }
-  return Object.keys(headers).length > 0 ? headers : undefined;
-}
-
-/** Bentuk AuthResult milik pi dipetakan ke ProviderAuth milik src/config.ts. */
-function toProviderAuth(result: unknown): ProviderAuth | null {
-  if (typeof result !== "object" || result === null) return null;
-  const auth = (result as AuthLike).auth;
-  if (typeof auth !== "object" || auth === null) return null;
-  const mapped: ProviderAuth = {};
-  if (typeof auth.baseUrl === "string" && auth.baseUrl.trim().length > 0) {
-    mapped.baseUrl = auth.baseUrl.trim();
-  }
-  if (typeof auth.apiKey === "string" && auth.apiKey.trim().length > 0) {
-    mapped.apiKey = auth.apiKey.trim();
-  }
-  const headers = readHeaders(auth.headers);
-  if (headers) mapped.headers = headers;
-  return mapped;
-}
-
-function envValue(name: string): string | undefined {
-  const raw = process.env[name];
-  if (typeof raw !== "string") return undefined;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
 /**
- * Resolusi konfigurasi sekali per sesi. Kredensial provider dibaca lewat
- * ctx.modelRegistry, bukan dari disk atau jaringan oleh modul ini.
+ * Resolusi konfigurasi sekali per sesi dari `<agentDir>/jev-thinking-decision.json`.
+ * File template dibuat lebih dulu bila belum ada, lalu isinya dibaca. Tidak ada
+ * pembacaan environment sama sekali.
  */
-async function resolveConfigOnce(ctx: ExtensionContext): Promise<ConfigResult> {
-  const authCache = new Map<string, ProviderAuth | null>();
-  const provider = envValue("JEV_PROVIDER");
-  if (provider !== undefined) {
-    let auth: ProviderAuth | null = null;
+async function resolveConfigOnce(): Promise<ConfigResult> {
+  let result: ConfigResult;
+  try {
+    const path = configFilePath(getAgentDir());
     try {
-      auth = toProviderAuth(await ctx.modelRegistry.getProviderAuth(provider));
+      await generateConfigFile(path);
     } catch {
-      auth = null;
+      // Pembuatan template bersifat best-effort: kegagalannya akan terlihat saat membaca.
     }
-    authCache.set(provider, auth);
+    result = await resolveConfigFile(path);
+  } catch (error) {
+    result = { ok: false, error: errorText(error) };
   }
-  const result = resolveConfig(process.env, (name) => authCache.get(name) ?? null);
   state.configResult = result;
   return result;
 }
@@ -161,47 +117,15 @@ function describeTransport(): string {
   const result = state.configResult;
   if (!result) return "config belum diperiksa";
   if (!result.ok) return `config: ${result.error}`;
-  const transport = result.config.transport;
-  return transport.kind === "classifier"
-    ? `classifier ${transport.provider}/${transport.modelId}`
-    : `chat ${transport.model}`;
+  return `systemone ${result.config.transport.model}`;
 }
 
 function statusLine(): string {
   return `Jev: ${state.enabled ? "on" : "off"} · ${describeTransport()}`;
 }
 
-/** Pembungkus ctx.modelRegistry.classify untuk transport classifier. */
-function classifierDep(ctx: ExtensionContext): NonNullable<DecideDeps["classify"]> {
-  return async (input) => {
-    const result = state.configResult;
-    if (!result || !result.ok) return null;
-    const transport = result.config.transport;
-    if (transport.kind !== "classifier") return null;
-    const model = ctx.modelRegistry.findOfType("classifier", transport.provider, transport.modelId);
-    if (!model) {
-      noticeOnce(
-        ctx,
-        "classifier-model",
-        `Jev: model classifier ${transport.provider}/${transport.modelId} tidak ada di katalog.`,
-      );
-      return null;
-    }
-    return ctx.modelRegistry.classify(model, {
-      state: { prompt: input.text },
-      questions: {
-        effort: {
-          type: "choice",
-          instructions: CLASSIFIER_INSTRUCTIONS,
-          criteria: CLASSIFIER_CRITERIA,
-        },
-      },
-    });
-  };
-}
-
-function decideDeps(ctx: ExtensionContext): DecideDeps {
-  const deps: DecideDeps = { classify: classifierDep(ctx) };
+function decideDeps(): DecideDeps {
+  const deps: DecideDeps = {};
   if (typeof fetch === "function") deps.fetchImpl = fetch;
   return deps;
 }
@@ -213,7 +137,7 @@ function parseCommand(args: string): "on" | "off" | "status" | null {
 
 async function runCommand(pi: ExtensionAPI, args: string, ctx: ExtensionCommandContext): Promise<void> {
   try {
-    if (!state.configResult) await resolveConfigOnce(ctx);
+    if (!state.configResult) await resolveConfigOnce();
     const command = parseCommand(args);
 
     if (command === "on") {
@@ -249,7 +173,7 @@ async function onSessionStart(event: SessionStartEvent, ctx: ExtensionContext): 
     state.enabled = readEnabled(ctx);
     state.configResult = null;
 
-    const result = await resolveConfigOnce(ctx);
+    const result = await resolveConfigOnce();
     if (!result.ok) {
       setStatus(ctx, "Jev: config?");
       noticeOnce(ctx, "config", `Jev: konfigurasi belum bisa dipakai — ${result.error}`, "warning");
@@ -279,13 +203,13 @@ async function onInput(pi: ExtensionAPI, event: InputEvent, ctx: ExtensionContex
       return CONTINUE_RESULT;
     }
 
-    const result = state.configResult ?? (await resolveConfigOnce(ctx));
+    const result = state.configResult ?? (await resolveConfigOnce());
     if (!result.ok) {
       noticeOnce(ctx, "config", `Jev: konfigurasi belum bisa dipakai — ${result.error}`, "warning");
       return CONTINUE_RESULT;
     }
 
-    const band = await decideBand({ text, config: result.config }, decideDeps(ctx));
+    const band = await decideBand({ text, config: result.config }, decideDeps());
     if (!band) {
       noticeOnce(ctx, "decide", "Jev: keputusan band tidak tersedia, level thinking tidak diubah.", "warning");
       return CONTINUE_RESULT;
